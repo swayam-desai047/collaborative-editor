@@ -1,0 +1,1 @@
+run = "bash -lc 'node server/yjs-server.js & node server/index.js'"
