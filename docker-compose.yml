@@ -1,0 +1,92 @@
+version: '3.8'
+
+services:
+  # MongoDB Database
+  mongodb:
+    image: mongo:7.0
+    container_name: collaborative-editor-db
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: password123
+      MONGO_INITDB_DATABASE: collaborative-editor
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+      - ./mongo-init.js:/docker-entrypoint-initdb.d/mongo-init.js:ro
+    networks:
+      - editor-network
+
+  # Redis for caching and session management (optional)
+  redis:
+    image: redis:7.2-alpine
+    container_name: collaborative-editor-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - editor-network
+
+  # Main Application Server
+  app:
+    build: .
+    container_name: collaborative-editor-app
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    environment:
+      NODE_ENV: production
+      MONGODB_URI: mongodb://admin:password123@mongodb:27017/collaborative-editor?authSource=admin
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: your-super-secret-jwt-key-change-this-in-production
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+    depends_on:
+      - mongodb
+      - redis
+    volumes:
+      - ./uploads:/app/uploads
+    networks:
+      - editor-network
+
+  # Yjs WebSocket Server
+  yjs-server:
+    build: 
+      context: .
+      dockerfile: Dockerfile.yjs
+    container_name: collaborative-editor-yjs
+    restart: unless-stopped
+    ports:
+      - "1234:1234"
+    environment:
+      NODE_ENV: production
+    networks:
+      - editor-network
+
+  # Nginx Reverse Proxy
+  nginx:
+    image: nginx:alpine
+    container_name: collaborative-editor-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./ssl:/etc/nginx/ssl:ro
+      - ./public:/usr/share/nginx/html:ro
+    depends_on:
+      - app
+      - yjs-server
+    networks:
+      - editor-network
+
+volumes:
+  mongodb_data:
+  redis_data:
+
+networks:
+  editor-network:
+    driver: bridge

@@ -1,0 +1,25 @@
+# Yjs WebSocket server Dockerfile
+FROM node:18-alpine
+
+# Set working directory
+WORKDIR /app
+
+# Install y-websocket globally
+RUN npm install -g y-websocket ws
+
+# Copy Yjs server file
+COPY server/yjs-server.js ./
+
+# Set permissions
+RUN chown -R node:node /app
+USER node
+
+# Expose port
+EXPOSE 1234
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+  CMD nc -z localhost 1234 || exit 1
+
+# Start the Yjs server
+CMD ["node", "yjs-server.js"]
